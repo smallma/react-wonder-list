@@ -1,12 +1,5 @@
-import React from "react";
-import { Link } from 'react-router';
-import shallowCompare from 'react-addons-shallow-compare';
-
-import IconButton from 'material-ui/lib/icon-button';
-import SweetAlert from 'sweetalert-react';
-
-import Actions from '../actions/action';
-
+import { useState } from 'react';
+import { setItemHasBought } from '../actions/action';
 
 const styles = {
   container: {
@@ -58,120 +51,56 @@ const styles = {
   }
 };
 
-// export default class Main extends PureComponent {
-export default class Main extends React.Component {
-  shouldComponentUpdate(nextProps, nextState) {
-    return shallowCompare(this, nextProps, nextState);
+export default function Main({ items, classes, onChange }) {
+  const [selected, setSelected] = useState(null);
+  const [error, setError] = useState('');
+
+  async function toggleBought(bought) {
+    try {
+      await setItemHasBought(selected, bought);
+      await onChange();
+      setSelected(null);
+      setError('');
+    } catch {
+      setError('無法更新購買狀態，請稍後再試。');
+    }
   }
 
-  constructor(props) {
-    super(props);
-
-    this.state = {
-      sweetAlertShow: false,
-      clickItem: null
-    };
-  }
-
-  _handleItemClick(item) {
-    console.log('click item name: ' + item.name.trim());
-    this.setState({
-      sweetAlertShow: true,
-      clickItem: item
-    });
-  }
-
-  _getClassName(classes, classId) {
-    let classname = '';
-    classes.map(function(itemClass) {
-      // console.log('Class obj: ' + JSON.stringify(itemClass));
-/*      if (classId === itemClass.objectId) {
-        classname = itemClass.name;
-      }*/
-      classname = classId === itemClass.objectId ? itemClass.name : '';
-    });
-
-    // console.log('className: ' + classname);
-    return classname;
-  }
-
-  _setItemHasBought(hasBought) {
-    event.preventDefault();
-    var that = this;
-
-    Actions.setItemHasBought(this.state.clickItem, hasBought)
-    .then((obj) => {
-      this.setState({ sweetAlertShow: false });
-      that.props.history.pushState(null, '/');
-    });
-  }
-
-  render() {
-    let row = [];
-    const that = this;
-    const items = this.props.items || [];
-
-    items.map(function(item) {
-
-      const imageSrc = item.image && item.image.url();
-      const subTitle = item.subtitle || '';
-      const boughtStyles = item.hasBought ? styles.bought : styles.notBuy;
-      const createdAt = new Date(item.createdAt);
-      let itemClassName = ''
-
-      if (item.classId && item.classId.objectId) {
-        // console.log(item.classId.objectId);
-        itemClassName = that._getClassName(that.props.classes, item.classId.objectId);
-      }
-
-      row.push(
-        <div
-          data-id={item.objectId}
-          style={styles.item}
-          key={item.objectId}
-          onClick={that._handleItemClick.bind(that, item)}
-          className="items col-xs-10 col-sm-10 col-md-6 col-lg-6">
-          <div style={boughtStyles} className="row">
-            <div style={styles.imgArea} className="col-xs-12 col-sm-4 col-md-4 col-lg-4">
-              <img style={styles.img} src={imageSrc}/>
-            </div>
-            <div style={styles.info.main} className="item__info col-xs-12 col-sm-8 col-md-8 col-lg-8">
-              <div style={styles.info.class}>{itemClassName}</div>
-              <div style={styles.info.name}>{item.name} - {item.subtitle}</div>
-              <div style={styles.info.cost}>NT$ {item.price}</div>
-              <div style={styles.info.describe}>{item.describe}</div>
-              <br/>
-              <div style={styles.info.date}>{createdAt.toISOString().substring(0, 10)}</div>
+  return (
+    <div className="row" style={styles.container}>
+      {items.map(item => {
+        const title = item.get('name');
+        const classId = item.get('classId')?.id;
+        const image = item.get('image')?.url();
+        const category = classes.find(entry => entry.id === classId)?.get('name');
+        return (
+          <div className="items col-xs-10 col-sm-10 col-md-6 col-lg-6" key={item.id} style={styles.item}>
+            <button type="button" className="btn btn-link" onClick={() => setSelected(item)}>
+              {title} - {item.get('subtitle') || ''}
+            </button>
+            <div className="row" style={item.get('hasBought') ? styles.bought : styles.notBuy}>
+              <div style={styles.imgArea} className="col-xs-12 col-sm-4 col-md-4 col-lg-4">
+                {image && <img style={styles.img} src={image} alt={title} />}
+              </div>
+              <div style={styles.info.main} className="item__info col-xs-12 col-sm-8 col-md-8 col-lg-8">
+                <div style={styles.info.class}>{category}</div>
+                <div style={styles.info.cost}>NT$ {item.get('price')}</div>
+                <div style={styles.info.describe}>{item.get('describe')}</div>
+                <div style={styles.info.date}>{item.createdAt?.toISOString().substring(0, 10)}</div>
+              </div>
             </div>
           </div>
-        </div>
-      );
-    });
-
-    return (
-      <div>
-        <div style={styles.container} className="row">
-          {row}
-        </div>
-        <div>
-          <SweetAlert
-            show={this.state.sweetAlertShow}
-            title="Demo"
-            text="SweetAlert in React"
-            onConfirm={() => this._setItemHasBought(true)}
-            onCancel={() => this._setItemHasBought(false)}
-            title="Do you have it?"
-            text="You can set this item has bought or not."
-            type="warning"
-            showCancelButton={true}
-            confirmButtonColor="#DD6B55"
-            confirmButtonText="Yes, has bought!"
-            cancelButtonText="No, I don't have it!"
-            closeOnConfirm={false}
-            closeOnCancel={false}
-          />
-        </div>
-      </div>
-    )
-  }
-};
+        );
+      })}
+      {selected && (
+        <dialog open aria-label="Do you have it?">
+          <p>You can set this item has bought or not.</p>
+          <button type="button" onClick={() => toggleBought(true)}>Yes, has bought!</button>
+          <button type="button" onClick={() => toggleBought(false)}>No, I don't have it!</button>
+          <button type="button" onClick={() => setSelected(null)}>關閉</button>
+          {error && <p role="alert">{error}</p>}
+        </dialog>
+      )}
+    </div>
+  );
+}

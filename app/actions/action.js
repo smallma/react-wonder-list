@@ -1,21 +1,32 @@
-import ParseReact from 'parse-react';
+import Parse from 'parse';
 
-export default {
-  addItem(addData) {
-    console.log('Actions - addItem');
-    console.log(addData);
-    return ParseReact.Mutation.Create('items', addData).dispatch();
-  },
-  deleteItem(deleteData) {
-    return ParseReact.Mutation.Destroy('items', deleteData).dispatch();
-  },
-  addImage(itemObj, imageObj) {
-    return ParseReact.Mutation.Set(itemObj, {'image': imageObj}).dispatch();
-  },
-  addRelationClass(itemObj, classObj) {
-    return ParseReact.Mutation.Set(itemObj, {'classId': classObj}).dispatch();
-  },
-  setItemHasBought(itemObj, hasBought) {
-    return ParseReact.Mutation.Set(itemObj, {'hasBought': hasBought}).dispatch();
-  }
+const { VITE_PARSE_APP_ID: appId, VITE_PARSE_JS_KEY: key, VITE_PARSE_SERVER_URL: serverURL } = import.meta.env;
+const configured = Boolean(appId && serverURL);
+
+if (configured) {
+  Parse.initialize(appId, key);
+  Parse.serverURL = serverURL;
+}
+
+export function isConfigured() {
+  return configured;
+}
+
+export async function loadLists() {
+  const [items, classes] = await Promise.all([
+    new Parse.Query('items').ascending('createdAt').find(),
+    new Parse.Query('classes').ascending('createdAt').find()
+  ]);
+  return { items, classes };
+}
+
+export async function addItem(data, classObject, file) {
+  const fields = { ...data };
+  if (classObject) fields.classId = classObject;
+  if (file) fields.image = await new Parse.File(file.name, file).save();
+  return new Parse.Object('items').save(fields);
+}
+
+export function setItemHasBought(item, hasBought) {
+  return item.save({ hasBought });
 }
